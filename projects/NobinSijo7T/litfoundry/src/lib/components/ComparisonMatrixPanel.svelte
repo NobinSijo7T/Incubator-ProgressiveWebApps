@@ -3,6 +3,7 @@
 	import { exportComparisonCsv } from '$lib/export/exporter';
 	import { getProviderManager } from '$lib/models/provider-manager';
 	import { appState } from '$lib/stores/app-state.svelte';
+import { getProjectReadiness } from '$lib/workflow/readiness-engine';
 	import type {
 		EvidenceReference,
 		ExtractedField,
@@ -71,6 +72,7 @@
 	let synthesisTopic = $state('');
 	let abortController = $state<AbortController | null>(null);
 	let inspectedEvidence = $state<{ paperTitle: string; evidence: EvidenceReference[] } | null>(null);
+	let comparisonMode = $state<'complete' | 'partial'>('complete');
 
 	const visibleColumns = $derived(
 		activeColumnIds
@@ -78,10 +80,16 @@
 			.filter((c): c is ColumnDef => Boolean(c))
 	);
 
+	const analyzedPapers = $derived(papers.filter((paper) => profiles.some((profile) => profile.paperId === paper.id)));
+	const omittedPapers = $derived(papers.filter((paper) => !profiles.some((profile) => profile.paperId === paper.id)));
+	const comparisonReadiness = $derived(
+		getProjectReadiness({ projectExists: true, papers, profiles, evidence: [], gaps: [] }).comparison
+	);
+	const comparisonPapers = $derived(comparisonMode === 'partial' ? analyzedPapers : analyzedPapers);
 	const filteredPapers = $derived.by(() => {
 		const q = filterText.trim().toLowerCase();
-		if (!q) return papers;
-		return papers.filter(
+		if (!q) return comparisonPapers;
+		return comparisonPapers.filter(
 			(p) =>
 				p.title.toLowerCase().includes(q) ||
 				p.authors.some((a) => a.toLowerCase().includes(q)) ||
@@ -210,6 +218,44 @@
 			</button>
 		</div>
 	</div>
+
+	{#if comparisonReadiness.status !== 'ready' || omittedPapers.length > 0}
+		<div class="rounded-lg border border-[var(--accent)]/50 bg-[var(--accent-subtle)] p-4 text-sm">
+			<div class="flex flex-wrap items-start justify-between gap-3">
+				<div>
+					<h3 class="font-semibold">Comparison readiness</h3>
+					<p class="mt-1 text-xs text-[var(--muted)]">
+						{papers.length} selected paper{papers.length === 1 ? '' : 's'}: {analyzedPapers.length} analysed, {omittedPapers.length} awaiting analysis.
+					</p>
+					{#if omittedPapers.length > 0}
+						<p class="mt-1 text-xs text-[var(--foreground)]">
+							Incomplete papers are excluded from this matrix: {omittedPapers.map((paper) => paper.title).join('; ')}.
+						</p>
+					{/if}
+				</div>
+				<div class="flex gap-2 text-xs">
+					<button
+						type="button"
+						onclick={() => (comparisonMode = 'complete')}
+						class={`rounded border px-2.5 py-1.5 ${comparisonMode === 'complete' ? 'border-[var(--primary)] text-[var(--primary)]' : 'border-[var(--border)]'}`}
+					>
+						Complete comparison
+					</button>
+					<button
+						type="button"
+						disabled={analyzedPapers.length < 2}
+						onclick={() => (comparisonMode = 'partial')}
+						class={`rounded border px-2.5 py-1.5 disabled:opacity-40 ${comparisonMode === 'partial' ? 'border-[var(--primary)] text-[var(--primary)]' : 'border-[var(--border)]'}`}
+					>
+						Partial comparison
+					</button>
+				</div>
+			</div>
+			{#if analyzedPapers.length < 2}
+				<p class="mt-2 text-xs font-medium text-[var(--danger)]">Analyse at least two papers before comparing them.</p>
+			{/if}
+		</div>
+	{/if}
 
 	{#if hasMixedExperimentalSettings}
 		<div class="flex items-start gap-2.5 rounded-md border border-[var(--accent)]/50 bg-[var(--accent-subtle)] p-3 text-xs text-[var(--foreground)]">

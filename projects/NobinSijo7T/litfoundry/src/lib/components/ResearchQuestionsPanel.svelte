@@ -2,6 +2,10 @@
 	import { rebuildAndSaveProjectGraph } from '$lib/analysis/pipeline';
 	import ProviderLogo from '$lib/components/ProviderLogo.svelte';
 	import { getDatabase } from '$lib/db/database';
+	import {
+		discoverCitationPapers,
+		type CitationDiscoveryResult
+	} from '$lib/metadata/citations';
 	import { updateProject } from '$lib/db/repositories';
 	import {
 		OBJECTIVES_QUESTIONS_SYSTEM_PROMPT,
@@ -22,7 +26,19 @@
 		ResearchQuestionRecord
 	} from '$lib/types/domain';
 	import { createId, nowIso } from '$lib/utils/id';
-	import { Check, Plus, RefreshCw, ShieldAlert, Sparkles, Square, Target, Trash2, X } from '@lucide/svelte';
+	import {
+		Check,
+		Download,
+		ExternalLink,
+		Plus,
+		RefreshCw,
+		ShieldAlert,
+		Sparkles,
+		Square,
+		Target,
+		Trash2,
+		X
+	} from '@lucide/svelte';
 	import { untrack } from 'svelte';
 
 	interface Props {
@@ -33,6 +49,7 @@
 		gaps: ResearchGapRecord[];
 		questions: ResearchQuestionRecord[];
 		onChanged: () => Promise<void>;
+		standalone?: boolean;
 	}
 
 	let {
@@ -42,13 +59,18 @@
 		profiles = [],
 		gaps,
 		questions,
-		onChanged
+		onChanged,
+		standalone = false
 	}: Props = $props();
 
 	let newObjective = $state('');
 	let newQuestion = $state('');
 	let newRationale = $state('');
 	let selectedGapId = $state('');
+	let selectedPaperId = $state('');
+	let citationResult = $state<CitationDiscoveryResult | null>(null);
+	let citationLoading = $state(false);
+	let citationError = $state<string | null>(null);
 
 	// AI formulation state
 	let aiFocusTopic = $state('');
@@ -70,6 +92,26 @@
 		getProviderManager().registry.get(appState.activeProviderId)
 	);
 	const savedObjectives = $derived(project?.objectives ?? []);
+	const uploadedPapers = $derived(
+		papers.filter((paper) => paper.importStatus === 'ready' || paper.importStatus === 'scanned_warning')
+	);
+	const selectedPaper = $derived(uploadedPapers.find((paper) => paper.id === selectedPaperId) ?? null);
+	const selectedProfile = $derived(
+		selectedPaper ? profiles.find((profile) => profile.paperId === selectedPaper.id) ?? null : null
+	);
+	const formulationPapers = $derived(selectedPaper ? [selectedPaper] : papers);
+	const formulationProfiles = $derived(
+		selectedPaper ? profiles.filter((profile) => profile.paperId === selectedPaper.id) : profiles
+	);
+	const formulationGaps = $derived(
+		selectedPaper
+			? gaps.filter(
+					(gap) =>
+						gap.supportingPaperIds.includes(selectedPaper.id) ||
+						gap.counterEvidencePaperIds.includes(selectedPaper.id)
+				  )
+			: gaps
+	);
 
 	async function loadModelsForProvider(providerId: string, preserveCurrent = true) {
 		const seq = ++modelRequestSeq;
@@ -142,11 +184,12 @@
 				projectTitle: project?.title ?? 'Research Project',
 				projectQuestion: project?.researchQuestion ?? '',
 				focusTopic: aiFocusTopic.trim(),
-				papers,
-				profiles,
-				gaps,
+				papers: formulationPapers,
+				profiles: formulationProfiles,
+				gaps: formulationGaps,
 				existingObjectives: savedObjectives,
-				existingQuestions: questions.map((q) => q.question)
+				existingQuestions: questions.map((q) => q.question),
+				selectedPaperMode: Boolean(selectedPaper)
 			});
 
 			const res = await pm.executeStructured({
@@ -179,6 +222,24 @@
 		} finally {
 			isGenerating = false;
 			aiAbort = null;
+		}
+	}
+
+	async function findCitations() {
+		if (!selectedPaper) {
+			citationError = 'Select an uploaded paper first.';
+			return;
+		}
+		citationLoading = true;
+		citationError = null;
+		citationResult = null;
+		try {
+			const pages = await getDatabase().pages.where('paperId').equals(selectedPaper.id).toArray();
+			citationResult = await discoverCitationPapers(selectedPaper, pages);
+		} catch (error) {
+			citationError = error instanceof Error ? error.message : 'Could not find cited papers.';
+		} finally {
+			citationLoading = false;
 		}
 	}
 
@@ -316,11 +377,54 @@
 
 <div class="space-y-6">
 	<div class="border-b border-[var(--border)] pb-4">
-		<h2 class="font-editorial text-2xl font-semibold">Research Objectives &amp; Questions</h2>
+		<h2 class="font-editorial text-2xl font-semibold">
+			{standalone ? 'Research Studio' : 'Research Objectives &amp; Questions'}
+		</h2>
 		<p class="mt-1 text-sm text-[var(--muted)]">
-			Develop and shortlist research objectives and questions anchored to candidate gaps and
-			verified evidence in your workspace.
+			{standalone
+				? 'Turn an uploaded paper into an original follow-up study and discover its cited literature.'
+				: 'Develop and shortlist research objectives and questions anchored to candidate gaps and verified evidence in your workspace.'}
 		</p>
+	</div>
+
+	<!-- Selected paper workflow -->
+	<div class="rounded-xl border border-[var(--primary)]/40 bg-[var(--surface)] p-5 space-y-3 text-sm">
+		<div>
+			<h3 class="font-semibold text-[var(--foreground)]">Build a new study from one uploaded paper</h3>
+			<p class="mt-1 text-xs text-[var(--muted)]">
+				Select a paper to limit AI formulation to that study's extracted objective, questions, methods,
+				limitations, and future work. The result is a proposed original follow-up, not a copy of the paper.
+			</p>
+		</div>
+		<select
+			value={selectedPaperId}
+			aria-label="Paper to use as the basis for a new study"
+			onchange={(event) => {
+				selectedPaperId = event.currentTarget.value;
+				citationResult = null;
+				citationError = null;
+			}}
+			class="w-full rounded border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
+		>
+			<option value="">Use the full uploaded collection</option>
+			{#each uploadedPapers as paper (paper.id)}
+				<option value={paper.id}>{paper.title}{paper.year ? ` (${paper.year})` : ''}</option>
+			{/each}
+		</select>
+		{#if selectedPaper}
+			<div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 text-xs space-y-1.5">
+				<p class="font-medium text-[var(--foreground)]">Selected: {selectedPaper.title}</p>
+				{#if selectedProfile?.analysisJSON.objective.value}
+					<p><span class="text-[var(--muted)]">Current objective:</span> {selectedProfile.analysisJSON.objective.value}</p>
+				{/if}
+				{#if selectedProfile?.analysisJSON.researchQuestions.value?.length}
+					<p><span class="text-[var(--muted)]">Extracted questions:</span> {selectedProfile.analysisJSON.researchQuestions.value.join(' · ')}</p>
+				{/if}
+				{#if !selectedProfile}
+					<p class="text-[var(--muted)]">Analyze this paper first for the strongest paper-specific formulation.</p>
+				{/if}
+			</div>
+		{/if}
 	</div>
 
 	<!-- AI Formulation Card -->
@@ -561,6 +665,70 @@
 		{/if}
 	</div>
 
+	<!-- Citation discovery -->
+	<div class="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4 text-sm">
+		<div class="flex flex-wrap items-start justify-between gap-3">
+			<div>
+				<h3 class="flex items-center gap-2 font-semibold text-[var(--foreground)]">
+					<ExternalLink class="h-4 w-4 text-[var(--primary)]" />
+					Find cited papers and available PDF links
+				</h3>
+				<p class="mt-1 text-xs text-[var(--muted)]">
+					Reads DOI citations from the selected paper's extracted References/Bibliography section and
+					looks up public metadata. PDF links are shown only when the publisher supplies one.
+				</p>
+			</div>
+			<button
+				type="button"
+				disabled={!selectedPaper || citationLoading}
+				onclick={findCitations}
+				class="inline-flex items-center gap-1.5 rounded bg-[var(--primary)] px-3 py-1.5 text-xs font-medium text-[var(--primary-foreground)] disabled:opacity-50"
+			>
+				<ExternalLink class="h-3.5 w-3.5" />
+				{citationLoading ? 'Finding citations...' : 'Find cited papers'}
+			</button>
+		</div>
+		{#if !selectedPaper}
+			<p class="text-xs text-[var(--muted)]">Select an uploaded paper above to inspect its citations.</p>
+		{/if}
+		{#if citationError}
+			<p class="rounded-lg border border-[var(--danger)]/40 bg-[var(--danger-subtle)] p-3 text-xs text-[var(--danger)]">{citationError}</p>
+		{/if}
+		{#if citationResult}
+			<p class="text-xs text-[var(--muted)]">
+				Resolved {citationResult.citations.length} of {citationResult.doiCount} DOI citation{citationResult.doiCount === 1 ? '' : 's'}.
+				{#if citationResult.unresolvedCount > 0}{citationResult.unresolvedCount} could not be resolved.{/if}
+			</p>
+			{#if citationResult.citations.length > 0}
+				<div class="grid gap-3 lg:grid-cols-2">
+					{#each citationResult.citations as citation (citation.doi)}
+						<article class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 space-y-2">
+							<h4 class="font-medium text-[var(--foreground)]">{citation.title}</h4>
+							<p class="text-xs text-[var(--muted)]">
+								{citation.authors.join(', ') || 'Unknown authors'} · {citation.year ?? 'n.d.'}
+								{citation.journal ? ` · ${citation.journal}` : ''}
+							</p>
+							<div class="flex flex-wrap gap-2 text-xs">
+								{#if citation.pdfUrl}
+									<a href={citation.pdfUrl} target="_blank" rel="noreferrer" class="inline-flex items-center gap-1 rounded bg-[var(--primary)] px-2.5 py-1 font-medium text-[var(--primary-foreground)]">
+										<Download class="h-3 w-3" /> Open PDF
+									</a>
+								{/if}
+								<a href={citation.landingUrl ?? citation.doiUrl} target="_blank" rel="noreferrer" class="inline-flex items-center gap-1 rounded border border-[var(--border)] px-2.5 py-1 text-[var(--foreground)]">
+									<ExternalLink class="h-3 w-3" /> DOI / landing page
+								</a>
+							</div>
+							<p class="font-mono-data text-[10px] text-[var(--muted)]">{citation.doi}</p>
+						</article>
+					{/each}
+				</div>
+			{:else}
+				<p class="text-xs text-[var(--muted)]">No DOI citations were found in the extracted References section.</p>
+			{/if}
+		{/if}
+	</div>
+
+	{#if !standalone}
 	<!-- Saved Project Research Objectives -->
 	<div class="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3 text-sm">
 		<h3 class="flex items-center gap-2 font-semibold">
@@ -690,5 +858,6 @@
 				</div>
 			{/each}
 		</div>
+	{/if}
 	{/if}
 </div>

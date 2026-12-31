@@ -1,6 +1,7 @@
 import { formatPaperAsBibtex, parseBibtex } from '$lib/metadata/bibtex';
+import { extractCitationDois } from '$lib/metadata/citations';
 import { normalizeDoi, resolveDoiMetadata } from '$lib/metadata/doi';
-import type { PaperRecord } from '$lib/types/domain';
+import type { PageRecord, PaperRecord } from '$lib/types/domain';
 import { describe, expect, it } from 'vitest';
 
 describe('DOI normalization and Crossref lookup', () => {
@@ -25,7 +26,8 @@ describe('DOI normalization and Crossref lookup', () => {
 						published: { 'date-parts': [[2025]] },
 						'container-title': ['Journal of Open Research'],
 						abstract: '<jats:p>A reproducible study.</jats:p>',
-						URL: 'https://doi.org/10.1000/test'
+						URL: 'https://doi.org/10.1000/test',
+						link: [{ URL: 'https://publisher.example/paper.pdf', 'content-type': 'application/pdf' }]
 					}
 				}),
 				{ status: 200 }
@@ -39,7 +41,20 @@ describe('DOI normalization and Crossref lookup', () => {
 			expect(res.metadata.year).toBe(2025);
 			expect(res.metadata.abstract).toBe('A reproducible study.');
 			expect(res.metadata.source).toContain('Crossref');
+			expect(res.metadata.pdfUrl).toBe('https://publisher.example/paper.pdf');
 		}
+	});
+
+	it('extracts unique DOI citations from a references section only', () => {
+		const paper = { references: ['10.5555/from-paper-record'] } as PaperRecord;
+		const pages = [
+			{ text: 'DOI 10.1111/not-a-reference', pageNumber: 1 },
+			{
+				text: 'References\n[1] Study A. https://doi.org/10.1000/ABC.\n[2] Study A again, 10.1000/abc',
+				pageNumber: 2
+			}
+		] as PageRecord[];
+		expect(extractCitationDois(paper, pages)).toEqual(['10.1000/abc']);
 	});
 
 	it('reports 404, 429 rate limits, and CORS/network failures honestly', async () => {

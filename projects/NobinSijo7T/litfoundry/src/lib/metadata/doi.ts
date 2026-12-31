@@ -10,6 +10,7 @@ export interface DoiMetadata {
 	source: string;
 	retrievedAt: string;
 	url: string | null;
+	pdfUrl: string | null;
 }
 
 export type DoiResolutionOutcome =
@@ -87,6 +88,7 @@ export async function resolveDoiMetadata(
 				'container-title'?: string[];
 				abstract?: string;
 				URL?: string;
+				link?: Array<{ URL?: string; 'content-type'?: string; 'intended-application'?: string }>;
 			};
 		};
 
@@ -124,7 +126,9 @@ export async function resolveDoiMetadata(
 				abstract: stripJatsXml(msg.abstract),
 				source: 'Crossref Public REST API (api.crossref.org)',
 				retrievedAt: new Date().toISOString(),
-				url: msg.URL ?? `https://doi.org/${doi}`
+				url: msg.URL ?? `https://doi.org/${doi}`,
+				pdfUrl:
+					msg.link?.find((link) => link['content-type']?.toLowerCase() === 'application/pdf')?.URL ?? null
 			}
 		};
 	} catch (error) {

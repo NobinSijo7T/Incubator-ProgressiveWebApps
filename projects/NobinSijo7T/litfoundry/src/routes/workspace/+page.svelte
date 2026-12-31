@@ -13,6 +13,8 @@
 	import SeoHead from '$lib/components/SeoHead.svelte';
 	import SettingsPanel from '$lib/components/SettingsPanel.svelte';
 	import StorageManagerModal from '$lib/components/StorageManagerModal.svelte';
+	import { getProjectReadiness, getRecommendedAction } from '$lib/workflow/readiness-engine';
+	import { getResearchTool } from '$lib/workflow/tool-registry';
 	import {
 		createProject,
 		deleteProjectCascade,
@@ -45,11 +47,13 @@
 		Download,
 		Edit3,
 		FileText,
+		FlaskConical,
 		FolderPlus,
 		GitCompare,
 		HelpCircle,
 		LayoutDashboard,
 		Library,
+		Loader2,
 		Moon,
 		Network,
 		PanelLeftClose,
@@ -137,6 +141,7 @@
 		{ id: 'compare', label: 'Comparison Matrix', shortLabel: 'Compare', icon: GitCompare },
 		{ id: 'evidence', label: 'Evidence Explorer', shortLabel: 'Evidence', icon: Network },
 		{ id: 'gaps', label: 'Research Gaps', shortLabel: 'Gaps', icon: Compass },
+		{ id: 'research-studio', label: 'Research Studio', shortLabel: 'Studio', icon: FlaskConical },
 		{ id: 'questions', label: 'Research Questions', shortLabel: 'Questions', icon: HelpCircle },
 		{ id: 'export', label: 'Export Centre', shortLabel: 'Export', icon: Download },
 		{ id: 'settings', label: 'Settings', shortLabel: 'Settings', icon: Settings }
@@ -290,6 +295,18 @@
 	const verifiedEvidenceCount = $derived(
 		evidence.filter((e) => e.verificationStatus === 'verified').length
 	);
+	const workflowStepIds = ['library', 'extraction', 'analysis', 'evidence', 'comparison', 'gaps'] as const;
+	const workflowReadiness = $derived(
+		getProjectReadiness({
+			projectExists: Boolean(activeProject),
+			papers,
+			profiles,
+			evidence,
+			gaps,
+			providerReady: Boolean(appState.activeModelId)
+		})
+	);
+	const nextWorkflowAction = $derived(getRecommendedAction(workflowReadiness));
 </script>
 
 <SeoHead
@@ -434,7 +451,15 @@
 	<main class="flex-1 overflow-y-auto px-4 py-8 pb-20 lg:px-10 lg:pb-10">
 		<div class="mx-auto max-w-6xl">
 			{#if loadingWorkspace}
-				<p class="text-sm text-[var(--muted)]">Loading local IndexedDB workspace...</p>
+				<div
+					role="status"
+					aria-live="polite"
+					aria-label="Loading workspace"
+					class="flex min-h-[52vh] flex-col items-center justify-center gap-3"
+				>
+					<Loader2 class="h-7 w-7 animate-spin text-[var(--primary)]" />
+					<span class="sr-only">Loading workspace</span>
+				</div>
 			{:else if appState.activeTab === 'settings'}
 				<SettingsPanel onDataReset={refreshProjectsAndData} />
 			{:else if !activeProject}
@@ -563,6 +588,43 @@
 								</p>
 							</div>
 						{/if}
+
+						<div class="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-4">
+							<div class="flex flex-wrap items-start justify-between gap-3">
+								<div>
+									<h2 class="text-sm font-semibold">Research workflow</h2>
+									<p class="mt-1 text-xs text-[var(--muted)]">Each step reflects the current records in this project.</p>
+								</div>
+								<div class="rounded-lg border border-[var(--primary)]/40 bg-[var(--secondary)] px-3 py-2 text-xs">
+									<span class="font-medium text-[var(--primary)]">Next:</span>
+									{getResearchTool(nextWorkflowAction.toolId)?.name} — {nextWorkflowAction.action}
+								</div>
+							</div>
+							<div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+								{#each workflowStepIds as stepId, index (stepId)}
+									<div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3">
+										<div class="flex items-start justify-between gap-2">
+											<span class="font-mono-data text-[10px] text-[var(--muted)]">STEP {index + 1}</span>
+											<span class={`text-[10px] font-semibold uppercase tracking-wide ${workflowReadiness[stepId].status === 'blocked' ? 'text-[var(--danger)]' : workflowReadiness[stepId].status === 'completed' ? 'text-[var(--primary)]' : 'text-[var(--accent)]'}`}>
+												{workflowReadiness[stepId].status.replace('_', ' ')}
+											</span>
+										</div>
+										<h3 class="mt-1 text-sm font-medium">{getResearchTool(stepId)?.name}</h3>
+										<p class="mt-1 text-xs text-[var(--muted)]">{workflowReadiness[stepId].reason}</p>
+										{#if workflowReadiness[stepId].recommendedActions[0]}
+											<button
+												type="button"
+												onclick={() => (appState.activeTab = getResearchTool(stepId)?.route as WorkspaceTab)}
+												title={getResearchTool(stepId)?.detailedDescription}
+												class="mt-2 text-xs font-medium text-[var(--primary)] hover:underline"
+											>
+												{workflowReadiness[stepId].recommendedActions[0]} →
+											</button>
+										{/if}
+									</div>
+								{/each}
+							</div>
+						</div>
 
 						<!-- Real stored project counts -->
 						<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-sm">
@@ -706,6 +768,17 @@
 						{gaps}
 						{evidence}
 						onChanged={refreshProjectsAndData}
+					/>
+				{:else if appState.activeTab === 'research-studio'}
+					<ResearchQuestionsPanel
+						projectId={activeProject.id}
+						project={activeProject}
+						{papers}
+						{profiles}
+						{gaps}
+						{questions}
+						onChanged={refreshProjectsAndData}
+						standalone
 					/>
 				{:else if appState.activeTab === 'questions'}
 					<ResearchQuestionsPanel

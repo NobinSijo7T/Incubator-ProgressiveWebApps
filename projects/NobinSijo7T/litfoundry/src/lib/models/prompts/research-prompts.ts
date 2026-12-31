@@ -207,6 +207,7 @@ export function buildObjectivesQuestionsUserPrompt(params: {
 	gaps: ResearchGapRecord[];
 	existingObjectives: string[];
 	existingQuestions: string[];
+	selectedPaperMode?: boolean;
 }): string {
 	const paperSummaries = params.papers.map((paper) => {
 		const prof = params.profiles.find((p) => p.paperId === paper.id);
@@ -216,10 +217,12 @@ export function buildObjectivesQuestionsUserPrompt(params: {
 			title: paper.title,
 			year: paper.year ?? null,
 			objective: a?.objective.value ?? null,
+			researchQuestions: a?.researchQuestions.value ?? null,
 			methodology: a?.methodology.value ?? null,
 			datasets: a?.datasets.value ?? null,
 			limitations: a?.limitations.value ?? null,
-			futureWork: a?.futureWork.value ?? null
+			futureWork: a?.futureWork.value ?? null,
+			contributions: a?.contributions.value ?? null
 		};
 	});
 
@@ -233,6 +236,7 @@ export function buildObjectivesQuestionsUserPrompt(params: {
 	return `Project Title: ${params.projectTitle}
 Main Research Question: ${params.projectQuestion || 'Not specified yet'}
 User Guidance / Focus: ${params.focusTopic || 'Synthesize balanced objectives and research questions from the collection'}
+${params.selectedPaperMode ? 'Selected-paper mode: design an original, feasible follow-up research study that extends or tests the selected paper. Do not merely restate its objective; identify a clear new contribution and formulate questions that could lead to a new research paper.' : ''}
 
 Already Saved Objectives (avoid repeating):
 ${JSON.stringify(params.existingObjectives, null, 2)}

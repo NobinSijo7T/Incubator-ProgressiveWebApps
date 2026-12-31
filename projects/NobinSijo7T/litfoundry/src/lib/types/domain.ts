@@ -8,6 +8,7 @@ export type WorkspaceTab =
 	| 'compare'
 	| 'evidence'
 	| 'gaps'
+	| 'research-studio'
 	| 'questions'
 	| 'export'
 	| 'settings';
