@@ -236,6 +236,39 @@ describe('Ollama, Gemini, OpenAI-compatible adapters and ProviderManager', () =>
 		expect(oaiRes.data.answer).toBe('oai');
 		expect(oaiRes.usage?.totalTokens).toBe(13);
 
+		const requestBodies: Array<Record<string, unknown>> = [];
+		let jsonModeAttempts = 0;
+		const jsonModeFallback = new OpenAICompatibleProvider({
+			id: 'cloud-groq',
+			getApiKey: () => 'gsk-test',
+			fetchImpl: async (_input, init) => {
+				const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+				requestBodies.push(body);
+				if (body.response_format) {
+					jsonModeAttempts += 1;
+					return new Response(
+						JSON.stringify({
+							error: { code: 'json_validate_failed', message: 'Failed to validate JSON.' }
+						}),
+						{ status: 400 }
+					);
+				}
+				return new Response(JSON.stringify({ choices: [{ message: { content: '{"answer":"fallback"}' } }] }), {
+					status: 200
+				});
+			}
+		});
+		const fallbackResult = await jsonModeFallback.generateStructured({
+			model: 'llama-3.3-70b-versatile',
+			systemPrompt: 'Return JSON.',
+			userPrompt: 'Return JSON.',
+			schema: testSchema
+		});
+		expect(fallbackResult.data.answer).toBe('fallback');
+		expect(jsonModeAttempts).toBe(1);
+		expect(requestBodies).toHaveLength(2);
+		expect(requestBodies[1]).not.toHaveProperty('response_format');
+
 		let streamed = '';
 		for await (const ch of openAi.generateText({ model: 'gpt-4o-mini', systemPrompt: 's', userPrompt: 'u' })) {
 			streamed += ch;

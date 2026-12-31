@@ -22,23 +22,34 @@ export function createRawExtractedFieldSchema<T extends z.ZodTypeAny>(valueSchem
 	});
 }
 
+/**
+ * Models sometimes collapse a one-item list into a scalar string. Normalize
+ * that narrow shape mismatch before strict validation; all persisted values
+ * remain arrays, and empty strings are still rejected by the item schema.
+ */
+function createRawExtractedListFieldSchema() {
+	return createRawExtractedFieldSchema(
+		z.preprocess((value) => (typeof value === 'string' ? [value] : value), z.array(z.string()))
+	);
+}
+
 export const rawPaperAnalysisOutputSchema = z.object({
 	objective: createRawExtractedFieldSchema(z.string()),
 	problemStatement: createRawExtractedFieldSchema(z.string()),
-	researchQuestions: createRawExtractedFieldSchema(z.array(z.string())),
+	researchQuestions: createRawExtractedListFieldSchema(),
 	hypothesis: createRawExtractedFieldSchema(z.string()),
 	methodology: createRawExtractedFieldSchema(z.string()),
-	models: createRawExtractedFieldSchema(z.array(z.string())),
-	datasets: createRawExtractedFieldSchema(z.array(z.string())),
+	models: createRawExtractedListFieldSchema(),
+	datasets: createRawExtractedListFieldSchema(),
 	datasetSize: createRawExtractedFieldSchema(z.string()),
 	studyPopulation: createRawExtractedFieldSchema(z.string()),
-	evaluationMetrics: createRawExtractedFieldSchema(z.array(z.string())),
-	baselines: createRawExtractedFieldSchema(z.array(z.string())),
-	quantitativeResults: createRawExtractedFieldSchema(z.array(z.string())),
-	qualitativeFindings: createRawExtractedFieldSchema(z.array(z.string())),
-	limitations: createRawExtractedFieldSchema(z.array(z.string())),
-	futureWork: createRawExtractedFieldSchema(z.array(z.string())),
-	contributions: createRawExtractedFieldSchema(z.array(z.string())),
+	evaluationMetrics: createRawExtractedListFieldSchema(),
+	baselines: createRawExtractedListFieldSchema(),
+	quantitativeResults: createRawExtractedListFieldSchema(),
+	qualitativeFindings: createRawExtractedListFieldSchema(),
+	limitations: createRawExtractedListFieldSchema(),
+	futureWork: createRawExtractedListFieldSchema(),
+	contributions: createRawExtractedListFieldSchema(),
 	reproducibility: createRawExtractedFieldSchema(z.string())
 });
 

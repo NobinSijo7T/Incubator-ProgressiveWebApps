@@ -132,12 +132,12 @@ describe('Evidence quote verification engine', () => {
 			quantitativeResults: { value: null, status: 'not_reported', evidence: [] },
 			qualitativeFindings: { value: null, status: 'not_reported', evidence: [] },
 			limitations: {
-				value: ['English-only coverage'],
+				value: 'English-only coverage',
 				status: 'supported',
 				evidence: [{ pageNumber: 99, quote: 'English-only coverage' }]
 			},
 			futureWork: { value: null, status: 'not_reported', evidence: [] },
-			contributions: { value: null, status: 'not_reported', evidence: [] },
+			contributions: { value: 'A verified extraction workflow', status: 'supported', evidence: [] },
 			reproducibility: { value: null, status: 'not_reported', evidence: [] }
 		});
 
@@ -153,7 +153,9 @@ describe('Evidence quote verification engine', () => {
 		expect(built.analysis.methodology.status).toBe('needs_review');
 		expect(built.analysis.methodology.evidence[0]!.verificationStatus).toBe('unverified');
 		expect(built.analysis.limitations.evidence[0]!.verificationStatus).toBe('rejected');
+		expect(built.analysis.limitations.value).toEqual(['English-only coverage']);
+		expect(built.analysis.contributions.value).toEqual(['A verified extraction workflow']);
 		expect(built.analysis.evaluationMetrics.status).toBe('needs_review');
-		expect(built.claims.length).toBe(5);
+		expect(built.claims.length).toBe(6);
 	});
 });

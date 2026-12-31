@@ -9,6 +9,15 @@ import type {
 	TextRequest
 } from '$lib/models/types';
 
+function isJsonValidationFailure(text: string): boolean {
+	try {
+		const payload = JSON.parse(text) as { error?: { code?: string } };
+		return payload.error?.code === 'json_validate_failed';
+	} catch {
+		return /json_validate_failed/i.test(text);
+	}
+}
+
 export interface OpenAICompatibleProviderOptions {
 	id?: string;
 	label?: string;
@@ -131,8 +140,10 @@ export class OpenAICompatibleProvider implements LLMProvider {
 		}
 
 		let res: Response;
-		try {
-			res = await this.fetchImpl(this.endpoint('/chat/completions'), {
+		let jsonModeFallback = false;
+		let responseErrorText = '';
+		const sendRequest = (useJsonMode: boolean): Promise<Response> =>
+			this.fetchImpl(this.endpoint('/chat/completions'), {
 				method: 'POST',
 				headers: {
 					'Content-Type': 'application/json',
@@ -142,13 +153,27 @@ export class OpenAICompatibleProvider implements LLMProvider {
 				body: JSON.stringify({
 					model: request.model,
 					temperature: request.temperature ?? 0.1,
-					response_format: { type: 'json_object' },
+					...(request.maxTokens ? { max_tokens: request.maxTokens } : {}),
+					...(useJsonMode ? { response_format: { type: 'json_object' } } : {}),
 					messages: [
 						{ role: 'system', content: request.systemPrompt },
 						{ role: 'user', content: request.userPrompt }
 					]
 				})
 			});
+
+		try {
+			res = await sendRequest(true);
+			if (!res.ok) {
+				responseErrorText = await res.text().catch(() => '');
+				if (isJsonValidationFailure(responseErrorText)) {
+					// Groq and some compatible gateways can reject an otherwise usable
+					// generation with a transient JSON-mode validation failure. The prompt
+					// still requires JSON, and parseStructuredOutput remains the final guard.
+					jsonModeFallback = true;
+					res = await sendRequest(false);
+				}
+			}
 		} catch (error) {
 			if (error instanceof DOMException && error.name === 'AbortError') throw error;
 			const baseMsg = error instanceof Error ? error.message : 'Network error';
@@ -160,8 +185,10 @@ export class OpenAICompatibleProvider implements LLMProvider {
 		}
 
 		if (!res.ok) {
-			const text = await res.text().catch(() => '');
-			throw new Error(`Cloud API error (HTTP ${res.status}): ${text.slice(0, 240) || res.statusText}`);
+			const text = responseErrorText || (await res.text().catch(() => ''));
+			throw new Error(
+				`Cloud API error (HTTP ${res.status}${jsonModeFallback ? ', JSON mode fallback' : ''}): ${text.slice(0, 240) || res.statusText}`
+			);
 		}
 
 		const payload = (await res.json()) as {
