@@ -1,0 +1,76 @@
+# GitHub Actions Workflow Template for LitFoundry (GitHub Pages)
+# Place a copy of this workflow under the repository's `.github/workflows/` if deploying from a standalone repo
+# or fork, and set BASE_PATH to match the repository subpath (e.g. /Incubator-ProgressiveWebApps).
+
+name: LitFoundry CI & GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'projects/NobinSijo7T/litfoundry/**'
+  pull_request:
+    paths:
+      - 'projects/NobinSijo7T/litfoundry/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-litfoundry
+  cancel-in-progress: true
+
+jobs:
+  verify-and-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: projects/NobinSijo7T/litfoundry
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: projects/NobinSijo7T/litfoundry/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type check
+        run: npm run check
+
+      - name: Run unit & integration tests
+        run: npm test
+
+      - name: Production static build
+        env:
+          BASE_PATH: ${{ github.event_name == 'push' && '/Incubator-ProgressiveWebApps' || '' }}
+        run: npm run build
+
+      - name: Upload Pages artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: projects/NobinSijo7T/litfoundry/build
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: verify-and-build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
