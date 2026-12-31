@@ -1,14 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="LitFoundry logo">
-  <rect width="128" height="128" rx="24" fill="#20252B"/>
-  <path d="M26 32C26 28.6863 28.6863 26 32 26H58C61.3137 26 64 28.6863 64 32V96C64 92.6863 61.3137 90 58 90H32C28.6863 90 26 92.6863 26 96V32Z" fill="#F7F7F4"/>
-  <path d="M102 32C102 28.6863 99.3137 26 96 26H70C66.6863 26 64 28.6863 64 32V96C64 92.6863 66.6863 90 70 90H96C99.3137 90 102 92.6863 102 96V32Z" fill="#EAF0ED"/>
-  <line x1="36" y1="44" x2="54" y2="44" stroke="#39776D" stroke-width="4" stroke-linecap="round"/>
-  <line x1="36" y1="56" x2="52" y2="56" stroke="#747B83" stroke-width="3.5" stroke-linecap="round"/>
-  <line x1="36" y1="68" x2="50" y2="68" stroke="#747B83" stroke-width="3.5" stroke-linecap="round"/>
-  <line x1="74" y1="44" x2="90" y2="60" stroke="#39776D" stroke-width="3.5" stroke-linecap="round"/>
-  <line x1="74" y1="74" x2="90" y2="60" stroke="#39776D" stroke-width="3.5" stroke-linecap="round"/>
-  <circle cx="74" cy="44" r="5.5" fill="#39776D"/>
-  <circle cx="74" cy="74" r="5.5" fill="#39776D"/>
-  <circle cx="90" cy="60" r="6.5" fill="#D9A76C"/>
-  <path d="M58 98H70" stroke="#D9A76C" stroke-width="4" stroke-linecap="round"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" fill="none" aria-label="LitFoundry logo" role="img" viewBox="0 0 128 128"><rect width="128" height="128" fill="#20252B" rx="24"/><path fill="#F7F7F4" d="M26 32C26 28.6863 28.6863 26 32 26H58C61.3137 26 64 28.6863 64 32V96C64 92.6863 61.3137 90 58 90H32C28.6863 90 26 92.6863 26 96V32Z"/><path fill="#EAF0ED" d="M102 32C102 28.6863 99.3137 26 96 26H70C66.6863 26 64 28.6863 64 32V96C64 92.6863 66.6863 90 70 90H96C99.3137 90 102 92.6863 102 96V32Z"/><line x1="36" x2="54" y1="44" y2="44" stroke="#39776D" stroke-linecap="round" stroke-width="4"/><line x1="36" x2="52" y1="56" y2="56" stroke="#747B83" stroke-linecap="round" stroke-width="3.5"/><line x1="36" x2="50" y1="68" y2="68" stroke="#747B83" stroke-linecap="round" stroke-width="3.5"/><line x1="74" x2="90" y1="44" y2="60" stroke="#39776D" stroke-linecap="round" stroke-width="3.5"/><line x1="74" x2="90" y1="74" y2="60" stroke="#39776D" stroke-linecap="round" stroke-width="3.5"/><circle cx="74" cy="44" r="5.5" fill="#39776D"/><circle cx="74" cy="74" r="5.5" fill="#39776D"/><circle cx="90" cy="60" r="6.5" fill="#D9A76C"/><path stroke="#D9A76C" stroke-linecap="round" stroke-width="4" d="M58 98H70"/></svg>
